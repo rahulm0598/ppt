@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RAG Pipeline + ChromaDB — Class Session</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:      #0a0e1a;
+  --surface: #111827;
+  --card:    #1a2235;
+  --border:  #2a3a5a;
+  --a1:      #6c63ff;   /* purple  */
+  --a2:      #00d4aa;   /* teal    */
+  --a3:      #ff6b6b;   /* red     */
+  --a4:      #ffd93d;   /* yellow  */
+  --a5:      #f97316;   /* orange  */
+  --text:    #e2e8f0;
+  --muted:   #8898b0;
+  --code:    #0d1117;
+}
+html,body{height:100%;width:100%;overflow:hidden;background:var(--bg);
+  font-family:'Segoe UI',system-ui,sans-serif;color:var(--text);}
+
+/* ── Slides ── */
+.deck{width:100vw;height:100vh;position:relative;}
+.slide{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:2.5rem 3.5rem;
+  opacity:0;transform:translateX(60px);
+  transition:opacity .4s ease,transform .4s ease;
+  pointer-events:none;overflow:hidden;
+}
+.slide.active{opacity:1;transform:translateX(0);pointer-events:all;}
+.slide.exit{opacity:0;transform:translateX(-60px);}
+
+/* ── Nav ── */
+.nav{
+  position:fixed;bottom:1.8rem;left:50%;transform:translateX(-50%);
+  display:flex;gap:.8rem;align-items:center;z-index:999;
+  background:rgba(17,24,39,.9);backdrop-filter:blur(12px);
+  padding:.65rem 1.3rem;border-radius:50px;border:1px solid var(--border);
+}
+.nav button{
+  background:var(--a1);border:none;color:#fff;
+  padding:.45rem 1.3rem;border-radius:50px;cursor:pointer;
+  font-size:.85rem;font-weight:600;transition:background .2s,transform .1s;
+}
+.nav button:hover{background:#7c74ff;transform:scale(1.05);}
+.nav button:disabled{background:var(--border);cursor:default;transform:none;}
+#counter{font-size:.8rem;color:var(--muted);min-width:4.5rem;text-align:center;}
+.dots{display:flex;gap:.4rem;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--border);
+  transition:background .2s,transform .2s;cursor:pointer;}
+.dot.on{background:var(--a1);transform:scale(1.35);}
+
+/* ── Typography ── */
+.t{
+  font-size:clamp(1.6rem,3.5vw,2.6rem);font-weight:800;text-align:center;
+  margin-bottom:.6rem;
+  background:linear-gradient(135deg,var(--a1),var(--a2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.sub{color:var(--muted);font-size:1rem;text-align:center;margin-bottom:1.8rem;}
+.lbl{font-size:.65rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--a2);margin-bottom:.35rem;}
+
+/* ── Cards ── */
+.card{background:var(--card);border:1px solid var(--border);border-radius:.9rem;padding:1.2rem;}
+.card:hover{transform:translateY(-2px);box-shadow:0 6px 24px rgba(108,99,255,.12);}
+.g{display:grid;gap:1rem;width:100%;max-width:1100px;}
+.g2{grid-template-columns:1fr 1fr;}
+.g3{grid-template-columns:1fr 1fr 1fr;}
+.g4{grid-template-columns:1fr 1fr 1fr 1fr;}
+
+/* ── Code ── */
+pre{background:var(--code);border:1px solid var(--border);border-radius:.7rem;
+  padding:1.1rem 1.3rem;font-size:.79rem;line-height:1.75;overflow-x:auto;text-align:left;width:100%;}
+code{font-family:'Cascadia Code','Fira Code',monospace;}
+.kw{color:#ff79c6;}.fn{color:#50fa7b;}.st{color:#f1fa8c;}
+.cm{color:#6272a4;}.nu{color:#bd93f9;}.va{color:#8be9fd;}
+
+/* ── Highlight ── */
+.hi{border-left:3px solid var(--a2);background:rgba(0,212,170,.06);
+  padding:.65rem 1rem;border-radius:0 .5rem .5rem 0;font-size:.85rem;}
+.tag-pill{display:inline-block;padding:.2rem .7rem;border-radius:50px;
+  font-size:.7rem;font-weight:700;}
+.pill-g{background:rgba(0,212,170,.15);color:var(--a2);}
+.pill-b{background:rgba(108,99,255,.15);color:var(--a1);}
+.pill-r{background:rgba(255,107,107,.15);color:var(--a3);}
+.pill-y{background:rgba(255,217,61,.15);color:var(--a4);}
+
+/* ── RAG Diagram (Slide 2) ── */
+.rag-wrap{display:flex;flex-direction:column;gap:1.6rem;align-items:center;width:100%;max-width:1000px;}
+.rag-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;justify-content:center;}
+.rag-box{
+  background:var(--card);border:2px solid var(--a4);border-radius:.6rem;
+  padding:.7rem 1.1rem;text-align:center;min-width:130px;font-size:.82rem;font-weight:700;
+  position:relative;transition:box-shadow .2s;cursor:default;
+}
+.rag-box:hover{box-shadow:0 0 18px rgba(255,217,61,.35);}
+.rag-box.step-num::before{
+  content:attr(data-n);position:absolute;top:-10px;left:50%;transform:translateX(-50%);
+  background:var(--a4);color:#000;font-size:.6rem;font-weight:800;
+  padding:.1rem .4rem;border-radius:50px;
+}
+.rag-arr{font-size:1.5rem;color:var(--a4);}
+.rag-label{color:var(--muted);font-size:.72rem;font-weight:500;}
+
+/* ── Chunk Viz ── */
+.chunk-track{
+  width:100%;background:var(--code);border:1px solid var(--border);
+  border-radius:.5rem;padding:.6rem .8rem;font-size:.72rem;
+  font-family:monospace;line-height:1.8;letter-spacing:.01em;
+}
+.chunk-hl{border-radius:3px;padding:1px 2px;}
+
+/* ── Embed bar ── */
+.bars{display:flex;align-items:flex-end;gap:3px;height:80px;}
+.bar{flex:1;border-radius:3px 3px 0 0;
+  background:linear-gradient(to top,var(--a1),var(--a2));min-width:5px;
+  transition:height .9s cubic-bezier(.34,1.56,.64,1);}
+
+/* ── Vector Space ── */
+.vspace{position:relative;width:300px;height:240px;
+  background:radial-gradient(ellipse at 50% 50%,#1a2235,#0a0e1a);
+  border:1px solid var(--border);border-radius:.9rem;overflow:hidden;}
+.vdot{position:absolute;border-radius:50%;border:2px solid;
+  display:flex;align-items:center;justify-content:center;font-size:.58rem;
+  font-weight:700;cursor:pointer;transition:transform .2s;}
+.vdot:hover{transform:translate(-50%,-50%) scale(1.5)!important;}
+.vlbl{position:absolute;font-size:.58rem;white-space:nowrap;
+  transform:translateY(-140%);font-weight:600;}
+.qstar{position:absolute;width:20px;height:20px;border-radius:50%;
+  background:var(--a4);box-shadow:0 0 16px var(--a4);
+  display:flex;align-items:center;justify-content:center;
+  font-size:.65rem;font-weight:800;color:#000;
+  animation:glow 1.5s ease-in-out infinite;}
+
+/* ── HNSW ── */
+.hnsw{position:relative;width:100%;max-width:560px;height:240px;}
+.hl{position:absolute;width:100%;left:0;
+  display:flex;justify-content:space-around;align-items:center;}
+.hn{width:34px;height:34px;border-radius:50%;border:2px solid;
+  display:flex;align-items:center;justify-content:center;
+  font-size:.62rem;font-weight:700;cursor:pointer;
+  transition:transform .2s,box-shadow .2s;}
+.hn:hover{transform:scale(1.35);box-shadow:0 0 14px currentColor;}
+
+/* ── Animations ── */
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes glow{0%,100%{box-shadow:0 0 10px var(--a4)}50%{box-shadow:0 0 28px var(--a4)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.anim{animation:fadeUp .5s ease both;}
+.anim-d1{animation-delay:.1s;}.anim-d2{animation-delay:.22s;}
+.anim-d3{animation-delay:.34s;}.anim-d4{animation-delay:.46s;}
+
+.big{font-size:2.4rem;font-weight:800;
+  background:linear-gradient(135deg,var(--a4),var(--a3));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+
+kbd{background:var(--card);border:1px solid var(--border);
+  padding:.15rem .45rem;border-radius:.3rem;font-size:.78rem;font-family:monospace;}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 1 — HERO
+═══════════════════════════════════════════════════════ -->
+<div class="slide active" id="s1">
+  <div style="font-size:4.5rem;animation:float 3s ease-in-out infinite;">🧠</div>
+  <h1 class="t" style="font-size:clamp(2rem,5vw,3.6rem);margin-top:1rem;">
+    RAG Pipeline + ChromaDB
+  </h1>
+  <p style="color:var(--muted);font-size:1.1rem;margin-bottom:.5rem;">
+    Vector Database — Class Session
+  </p>
+  <p style="color:var(--a2);font-size:.95rem;margin-bottom:2rem;">
+    Document Loading → Splitting → Embeddings → Store → Search
+  </p>
+  <div style="display:flex;gap:.8rem;flex-wrap:wrap;justify-content:center;">
+    <span class="tag-pill pill-b">🐍 LangChain</span>
+    <span class="tag-pill pill-g">📦 ChromaDB</span>
+    <span class="tag-pill pill-y">🔗 OpenAI Embeddings</span>
+    <span class="tag-pill pill-r">📄 PDF / TXT / CSV / Web</span>
+  </div>
+  <p style="margin-top:3rem;color:var(--muted);font-size:.82rem;">
+    Press <kbd>→</kbd> or click <kbd>Next</kbd>
+  </p>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 2 — RAG PIPELINE OVERVIEW
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s2">
+  <h2 class="t">RAG Pipeline</h2>
+  <p class="sub">1-Time Setup Process + Query Time — Full Flow</p>
+
+  <div class="rag-wrap">
+    <!-- ── ONE-TIME PROCESS row ── -->
+    <div style="width:100%;text-align:left;padding-left:1rem;">
+      <span style="font-size:.72rem;font-weight:700;color:var(--a4);letter-spacing:.1em;text-transform:uppercase;">
+        One-Time Setup
+      </span>
+    </div>
+    <div class="rag-row anim anim-d1">
+      <div class="rag-box step-num" data-n="Step 1">
+        📄 Document /<br>Data Loading
+      </div>
+      <div class="rag-arr">→</div>
+      <div class="rag-box step-num" data-n="Step 2">
+        ✂️ Split Docs<br>in Chunks
+      </div>
+      <div class="rag-arr">→</div>
+      <div class="rag-box step-num" data-n="Step 3">
+        🔢 Vector<br>Embeddings
+      </div>
+      <div class="rag-arr">→</div>
+      <div class="rag-box step-num" data-n="Step 4" style="border-color:var(--a2);">
+        🗄️ Vector DB<br>(ChromaDB)
+      </div>
+    </div>
+
+    <!-- ── QUERY TIME row ── -->
+    <div style="width:100%;display:flex;align-items:flex-end;justify-content:flex-end;padding-right:1rem;">
+      <span style="font-size:.72rem;font-weight:700;color:var(--a2);letter-spacing:.1em;text-transform:uppercase;">
+        similarity search ↓
+      </span>
+    </div>
+    <div class="rag-row anim anim-d2" style="justify-content:flex-start;padding-left:1rem;">
+      <div style="font-size:2rem;">👤</div>
+      <div class="rag-arr">→</div>
+      <div class="rag-box" style="border-color:var(--a2);">
+        ❓ Question
+      </div>
+      <div class="rag-arr">→</div>
+      <div class="rag-box" style="border-color:var(--a2);">
+        📋 Similar<br>Data
+      </div>
+      <div class="rag-arr">←</div>
+      <div class="rag-box" style="border-color:var(--a2);">
+        🗄️ Vector DB
+      </div>
+    </div>
+    <div class="rag-row anim anim-d3" style="justify-content:flex-start;padding-left:5.5rem;">
+      <div style="font-size:2rem;">👤</div>
+      <div class="rag-arr">←</div>
+      <div class="rag-box" style="border-color:var(--a1);min-width:160px;">
+        🤖 LLM<br><span style="font-size:.7rem;color:var(--muted);">(GPT / Claude)</span>
+      </div>
+      <div class="rag-arr">←</div>
+      <div class="rag-box" style="border-color:var(--a2);">
+        📋 Similar<br>Data
+      </div>
+    </div>
+  </div>
+
+  <div class="hi" style="max-width:750px;margin-top:1rem;">
+    <strong style="color:var(--a4);">One-Time Setup:</strong> load docs, split, embed, store in ChromaDB.
+    <strong style="color:var(--a2);">Every Query:</strong> embed the question, search for similar chunks, send to LLM.
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 3 — STEP 1: DOCUMENT LOADING (Notebook 10)
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s3">
+  <h2 class="t">Step 1 — Document / Data Loading</h2>
+  <p class="sub">Notebook: <code style="color:var(--a4);">10_rag_load_document.ipynb</code> — LangChain loaders for every file type</p>
+
+  <div class="g g2" style="max-width:1060px;align-items:start;">
+    <div style="display:flex;flex-direction:column;gap:.8rem;">
+
+      <pre><code><span class="kw">from</span> dotenv <span class="kw">import</span> load_dotenv
+load_dotenv()
+
+<span class="cm"># ── TXT file ──────────────────────────────</span>
+<span class="kw">from</span> langchain_community.document_loaders <span class="kw">import</span> TextLoader
+loader = <span class="fn">TextLoader</span>(<span class="st">"../data/speech.txt"</span>, encoding=<span class="st">"utf-8"</span>)
+texts = loader.<span class="fn">load</span>()       <span class="cm"># returns list of Document objects</span>
+
+<span class="cm"># ── PDF file ──────────────────────────────</span>
+<span class="kw">from</span> langchain_community.document_loaders <span class="kw">import</span> PyPDFLoader
+loader = <span class="fn">PyPDFLoader</span>(<span class="st">"../data/medical_report.pdf"</span>)
+docs = loader.<span class="fn">load</span>()        <span class="cm"># one Document per page</span>
+
+<span class="cm"># ── CSV file ──────────────────────────────</span>
+<span class="kw">from</span> langchain_community.document_loaders <span class="kw">import</span> CSVLoader
+loader = <span class="fn">CSVLoader</span>(<span class="st">"../data/employee_records.csv"</span>)
+docs = loader.<span class="fn">load</span>()
+
+<span class="cm"># ── Website ───────────────────────────────</span>
+<span class="kw">from</span> langchain_community.document_loaders <span class="kw">import</span> WebBaseLoader
+loader = <span class="fn">WebBaseLoader</span>(web_path=<span class="st">"https://example.com"</span>)
+docs = loader.<span class="fn">load</span>()
+
+<span class="cm"># ── Wikipedia ─────────────────────────────</span>
+<span class="kw">from</span> langchain_community.document_loaders <span class="kw">import</span> WikipediaLoader
+loader = <span class="fn">WikipediaLoader</span>(query=<span class="st">"GEN AI"</span>, load_max_docs=<span class="nu">2</span>)
+docs = loader.<span class="fn">load</span>()</code></pre>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+      <div class="card">
+        <div class="lbl">What a Document Object looks like</div>
+        <pre style="padding:.7rem;font-size:.73rem;margin-top:.5rem;"><code>docs[<span class="nu">0</span>].page_content
+<span class="cm"># → "Python is a programming language..."</span>
+
+docs[<span class="nu">0</span>].metadata
+<span class="cm"># → {"source": "speech.txt", "page": 0}</span></code></pre>
+      </div>
+
+      <div class="card">
+        <div class="lbl">5 Loader Types at a glance</div>
+        <table style="width:100%;font-size:.78rem;border-collapse:collapse;margin-top:.5rem;">
+          <tr>
+            <td style="padding:.3rem;color:var(--muted);">TextLoader</td>
+            <td style="padding:.3rem;"><span class="tag-pill pill-b">.txt</span></td>
+          </tr>
+          <tr>
+            <td style="padding:.3rem;color:var(--muted);">PyPDFLoader</td>
+            <td style="padding:.3rem;"><span class="tag-pill pill-r">.pdf</span> — 1 Doc/page</td>
+          </tr>
+          <tr>
+            <td style="padding:.3rem;color:var(--muted);">CSVLoader</td>
+            <td style="padding:.3rem;"><span class="tag-pill pill-g">.csv</span> — 1 Doc/row</td>
+          </tr>
+          <tr>
+            <td style="padding:.3rem;color:var(--muted);">WebBaseLoader</td>
+            <td style="padding:.3rem;"><span class="tag-pill pill-y">URL</span></td>
+          </tr>
+          <tr>
+            <td style="padding:.3rem;color:var(--muted);">WikipediaLoader</td>
+            <td style="padding:.3rem;"><span class="tag-pill pill-b">Wikipedia</span></td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="hi">
+        All loaders return <code>List[Document]</code>.<br>
+        Each Document has <code>.page_content</code> (text) and <code>.metadata</code> (source info).
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 4 — STEP 2: TEXT SPLITTING (Notebook 11)
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s4">
+  <h2 class="t">Step 2 — Split Docs into Chunks</h2>
+  <p class="sub">Notebook: <code style="color:var(--a4);">11_rag_spliter.ipynb</code> — Why split? LLMs have token limits</p>
+
+  <div class="g g2" style="max-width:1060px;align-items:start;">
+    <pre><code><span class="kw">from</span> langchain_text_splitters <span class="kw">import</span> RecursiveCharacterTextSplitter
+<span class="kw">from</span> langchain_community.document_loaders <span class="kw">import</span> TextLoader, PyPDFLoader
+
+<span class="cm"># ── Split raw text ─────────────────────────</span>
+texts = <span class="st">"Today, I want to speak from the heart about "</span> \
+        <span class="st">"three pillars that define the future of our nation."</span>
+
+splitter = <span class="fn">RecursiveCharacterTextSplitter</span>(
+    chunk_size    = <span class="nu">13</span>,   <span class="cm"># max chars per chunk</span>
+    chunk_overlap = <span class="nu">13</span>    <span class="cm"># overlap with prev chunk</span>
+)
+chunks = splitter.<span class="fn">split_text</span>(texts)
+<span class="cm"># → ['Today, I want', 'I want to', 'to speak', ...]</span>
+
+<span class="cm"># ── Split loaded documents ─────────────────</span>
+loader = <span class="fn">TextLoader</span>(<span class="st">"../data/speech.txt"</span>, encoding=<span class="st">"utf-8"</span>)
+texts  = loader.<span class="fn">load</span>()
+
+splitter = <span class="fn">RecursiveCharacterTextSplitter</span>(
+    chunk_size    = <span class="nu">500</span>,  <span class="cm"># 500 chars per chunk</span>
+    chunk_overlap = <span class="nu">100</span>   <span class="cm"># 100 char overlap</span>
+)
+text_chunks = splitter.<span class="fn">split_documents</span>(texts)
+
+<span class="cm"># ── For PDF ────────────────────────────────</span>
+pdfloader  = <span class="fn">PyPDFLoader</span>(<span class="st">"../data/medical_report.pdf"</span>)
+pdfs       = pdfloader.<span class="fn">load</span>()
+pdf_chunks = splitter.<span class="fn">split_documents</span>(pdfs)
+<span class="fn">len</span>(pdf_chunks)  <span class="cm"># e.g. → 42 chunks</span></code></pre>
+
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+
+      <!-- Chunk overlap visual -->
+      <div class="card">
+        <div class="lbl">What chunk_size + chunk_overlap means</div>
+        <div id="chunk-viz" style="margin-top:.7rem;"></div>
+      </div>
+
+      <div class="card">
+        <div class="lbl">Actual output from notebook (chunk_size=13)</div>
+        <div style="font-size:.75rem;font-family:monospace;color:var(--a2);line-height:1.9;margin-top:.4rem;">
+          [<span style="color:var(--a4);">'Today, I want'</span>, <span style="color:var(--a1);">'I want to'</span>, <span style="color:var(--a4);">'to speak'</span>,<br>
+          &nbsp;<span style="color:var(--a1);">'speak from'</span>, <span style="color:var(--a4);">'from the'</span>, <span style="color:var(--a1);">'the heart'</span>,<br>
+          &nbsp;<span style="color:var(--a4);">'heart about'</span>, <span style="color:var(--a1);">'about three'</span>, ...]
+        </div>
+      </div>
+
+      <div class="hi">
+        <strong style="color:var(--a4);">Why overlap?</strong> So context isn't lost at boundaries.<br>
+        Chunk 1 ends with "I want to" — Chunk 2 starts with "I want to" again. Seamless!
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 5 — STEP 3: VECTOR EMBEDDINGS (Notebook 12)
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s5">
+  <h2 class="t">Step 3 — Vector Embeddings</h2>
+  <p class="sub">Notebook: <code style="color:var(--a4);">12_vector_embeddings.ipynb</code> — Text → Numbers that capture meaning</p>
+
+  <div class="g g2" style="max-width:1060px;align-items:start;">
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+      <pre><code><span class="kw">from</span> langchain_openai <span class="kw">import</span> OpenAIEmbeddings
+
+<span class="cm"># The 5 documents from the notebook</span>
+documents = [
+    <span class="st">"Machine learning is a subset of artificial intelligence"</span>,
+    <span class="st">"Deep learning uses neural networks with multiple layers"</span>,
+    <span class="st">"Python is a programming language popular for data science"</span>,
+    <span class="st">"India won the cricket world cup in 2011"</span>,
+    <span class="st">"AI models can understand and generate human language"</span>
+]
+
+<span class="cm"># Create embedding model</span>
+embeddings = <span class="fn">OpenAIEmbeddings</span>(model=<span class="st">"text-embedding-3-small"</span>)
+
+<span class="cm"># Generate vectors for all documents</span>
+vector = embeddings.<span class="fn">embed_documents</span>(documents)
+
+<span class="cm"># vector[0] looks like this:</span>
+<span class="cm"># [0.03857421875, 0.031585693359375,</span>
+<span class="cm">#  -0.023681640625, 0.01038360597...</span>
+<span class="cm">#  ... 1536 numbers total]</span></code></pre>
+
+      <div class="card" style="border-color:var(--a4);">
+        <div class="lbl" style="color:var(--a4);">What you actually get back</div>
+        <div style="background:var(--code);border:1px solid var(--a2);border-radius:.5rem;
+          padding:.6rem 1rem;font-family:monospace;font-size:.73rem;color:var(--a2);
+          word-break:break-all;margin-top:.5rem;">
+          0.03857421875,&nbsp;
+          <span style="background:rgba(108,99,255,.35);border-radius:2px;padding:0 2px;">0.031585693359375</span>,
+          -0.023681640625, 0.01038360597...<br>
+          <span style="color:var(--muted);">... 1536 numbers for ONE sentence</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+      <div class="card" style="border-color:var(--a2);">
+        <div class="lbl">Think of it like rating with numbers</div>
+        <div style="display:grid;grid-template-columns:1fr auto;
+          gap:.3rem .8rem;font-size:.8rem;margin-top:.7rem;align-items:center;">
+          <span style="color:var(--muted);">How "tech" is it?</span>
+          <span style="color:var(--a2);font-family:monospace;font-weight:700;">0.89</span>
+          <span style="color:var(--muted);">How "animal" related?</span>
+          <span style="color:var(--a2);font-family:monospace;font-weight:700;">-0.02</span>
+          <span style="color:var(--muted);">How "scientific"?</span>
+          <span style="color:var(--a2);font-family:monospace;font-weight:700;">0.71</span>
+          <span style="color:var(--muted);">How "casual"?</span>
+          <span style="color:var(--a2);font-family:monospace;font-weight:700;">-0.34</span>
+          <span style="color:var(--muted);">... 1532 more dimensions ...</span>
+          <span style="color:var(--muted);font-family:monospace;">...</span>
+        </div>
+        <div style="font-size:.78rem;color:var(--text);margin-top:.7rem;line-height:1.7;">
+          The AI model rates your text on <strong>1536 hidden dimensions</strong>.<br>
+          Similar sentences → similar numbers → found together!
+        </div>
+      </div>
+
+      <!-- Mini bar charts -->
+      <div class="card">
+        <div class="lbl">Similar vs different embeddings</div>
+        <div style="display:flex;gap:1.2rem;margin-top:.7rem;align-items:flex-end;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:.65rem;color:var(--a1);margin-bottom:.3rem;">"Machine learning"</div>
+            <div class="bars" id="b1"></div>
+          </div>
+          <div>
+            <div style="font-size:.65rem;color:var(--a2);margin-bottom:.3rem;">"Deep learning" (similar)</div>
+            <div class="bars" id="b2"></div>
+          </div>
+          <div>
+            <div style="font-size:.65rem;color:var(--a3);margin-bottom:.3rem;">"Cricket 2011" (different)</div>
+            <div class="bars" id="b3"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 6 — STEP 4: STORE IN CHROMADB (Notebook 12)
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s6">
+  <h2 class="t">Step 4 — Store Embeddings in ChromaDB</h2>
+  <p class="sub">Notebook: <code style="color:var(--a4);">12_vector_embeddings.ipynb</code> — One line to store everything</p>
+
+  <div class="g g2" style="max-width:1060px;align-items:start;">
+    <pre><code><span class="kw">from</span> langchain_openai <span class="kw">import</span> OpenAIEmbeddings
+<span class="kw">from</span> langchain_chroma  <span class="kw">import</span> Chroma
+
+documents = [
+    <span class="st">"Machine learning is a subset of artificial intelligence"</span>,
+    <span class="st">"Deep learning uses neural networks with multiple layers"</span>,
+    <span class="st">"Python is a programming language popular for data science"</span>,
+    <span class="st">"India won the cricket world cup in 2011"</span>,
+    <span class="st">"AI models can understand and generate human language"</span>
+]
+
+embeddings = <span class="fn">OpenAIEmbeddings</span>(model=<span class="st">"text-embedding-3-small"</span>)
+
+<span class="cm"># ── Store everything in ChromaDB ────────────</span>
+vector_store = Chroma.<span class="fn">from_texts</span>(
+    texts             = documents,       <span class="cm"># your text chunks</span>
+    embedding         = embeddings,      <span class="cm"># embedding model to use</span>
+    persist_directory = <span class="st">"./vector_db"</span>  <span class="cm"># save to disk</span>
+)
+
+<span class="cm"># ChromaDB automatically:</span>
+<span class="cm"># 1. Calls OpenAI to embed each text</span>
+<span class="cm"># 2. Stores text + embedding + metadata</span>
+<span class="cm"># 3. Builds HNSW index for fast search</span>
+<span class="cm"># 4. Saves to ./vector_db folder</span></code></pre>
+
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+
+      <!-- What gets stored diagram -->
+      <div class="card" style="border-color:var(--a4);">
+        <div class="lbl">What ChromaDB stores for each document</div>
+        <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem;">
+          <div style="display:flex;align-items:center;gap:.7rem;font-size:.8rem;">
+            <span style="background:rgba(108,99,255,.2);border:1px solid var(--a1);
+              border-radius:.4rem;padding:.25rem .7rem;font-weight:700;min-width:90px;text-align:center;">ID</span>
+            <span style="color:var(--muted);">Unique identifier</span>
+            <code style="color:var(--a4);font-size:.72rem;">"d19cf193-ee5c..."</code>
+          </div>
+          <div style="display:flex;align-items:center;gap:.7rem;font-size:.8rem;">
+            <span style="background:rgba(0,212,170,.2);border:1px solid var(--a2);
+              border-radius:.4rem;padding:.25rem .7rem;font-weight:700;min-width:90px;text-align:center;">Text</span>
+            <span style="color:var(--muted);">Original text content</span>
+            <code style="color:var(--a4);font-size:.72rem;">"Python is..."</code>
+          </div>
+          <div style="display:flex;align-items:center;gap:.7rem;font-size:.8rem;">
+            <span style="background:rgba(255,217,61,.2);border:1px solid var(--a4);
+              border-radius:.4rem;padding:.25rem .7rem;font-weight:700;min-width:90px;text-align:center;">Vector</span>
+            <span style="color:var(--muted);">1536-dim float array</span>
+            <code style="color:var(--a4);font-size:.72rem;">[0.038, -0.023...]</code>
+          </div>
+          <div style="display:flex;align-items:center;gap:.7rem;font-size:.8rem;">
+            <span style="background:rgba(255,107,107,.2);border:1px solid var(--a3);
+              border-radius:.4rem;padding:.25rem .7rem;font-weight:700;min-width:90px;text-align:center;">Metadata</span>
+            <span style="color:var(--muted);">Source, page, custom tags</span>
+            <code style="color:var(--a4);font-size:.72rem;">{}</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="lbl">Disk folder created → ./vector_db</div>
+        <div style="font-size:.78rem;font-family:monospace;color:var(--muted);
+          line-height:1.9;margin-top:.5rem;">
+          vector_db/<br>
+          &nbsp;&nbsp;chroma.sqlite3 &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:var(--a2);">← docs + metadata</span><br>
+          &nbsp;&nbsp;&lt;uuid&gt;/<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;data_level0.bin &nbsp;<span style="color:var(--a2);">← HNSW graph</span><br>
+          &nbsp;&nbsp;&nbsp;&nbsp;header.bin<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;link_lists.bin
+        </div>
+      </div>
+
+      <div class="hi">
+        <strong style="color:var(--a2);">Chroma.from_texts()</strong> does everything:<br>
+        embed + store + index — in one single call.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 7 — STEP 5: SIMILARITY SEARCH (Notebook 12)
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s7">
+  <h2 class="t">Step 5 — Similarity Search (Query Time)</h2>
+  <p class="sub">Notebook: <code style="color:var(--a4);">12_vector_embeddings.ipynb</code> — Find semantically similar documents</p>
+
+  <div class="g g2" style="max-width:1060px;align-items:start;">
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+      <pre><code><span class="cm"># Query the vector store (from notebook)</span>
+query  = <span class="st">"DATA SCIENCE"</span>
+result = vector_store.<span class="fn">similarity_search</span>(query=query)
+
+<span class="cm"># Output from notebook:</span>
+<span class="cm"># [Document(id='d19cf193...', metadata={},</span>
+<span class="cm">#   page_content=</span>
+<span class="cm">#   'Python is a programming language popular</span>
+<span class="cm">#    for data science'),</span>
+<span class="cm">#  Document(id='4251243e...', ...]</span>
+
+<span class="cm"># ── With score (distance) ─────────────────</span>
+results = vector_store.<span class="fn">similarity_search_with_score</span>(
+    query    = <span class="st">"DATA SCIENCE"</span>,
+    k        = <span class="nu">3</span>   <span class="cm"># top 3 results</span>
+)
+<span class="kw">for</span> doc, score <span class="kw">in</span> results:
+    <span class="fn">print</span>(<span class="st">f"Score: {score:.4f} → {doc.page_content}"</span>)
+
+<span class="cm"># ── With metadata filter ──────────────────</span>
+results = vector_store.<span class="fn">similarity_search</span>(
+    query  = <span class="st">"machine learning"</span>,
+    filter = {<span class="st">"source"</span>: <span class="st">"speech.txt"</span>}
+)</code></pre>
+
+      <div class="hi">
+        Query "DATA SCIENCE" finds "Python is a programming language popular for data science"<br>
+        — even though the query doesn't exactly match!<br>
+        <strong style="color:var(--a2);">That's semantic search.</strong>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+
+      <!-- Query flow -->
+      <div class="card" style="border-color:var(--a2);">
+        <div class="lbl">What happens when you call similarity_search()</div>
+        <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem;font-size:.8rem;">
+          <div style="display:flex;align-items:center;gap:.5rem;">
+            <span style="background:rgba(255,107,107,.2);border:1px solid var(--a3);
+              border-radius:50%;width:22px;height:22px;display:flex;align-items:center;
+              justify-content:center;font-size:.65rem;font-weight:800;flex-shrink:0;">1</span>
+            <span>Your query <code style="color:var(--a4);">"DATA SCIENCE"</code> → sent to OpenAI</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:.5rem;">
+            <span style="background:rgba(255,217,61,.2);border:1px solid var(--a4);
+              border-radius:50%;width:22px;height:22px;display:flex;align-items:center;
+              justify-content:center;font-size:.65rem;font-weight:800;flex-shrink:0;">2</span>
+            <span>Returns query vector <code style="color:var(--a4);">[0.041, -0.019…]</code></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:.5rem;">
+            <span style="background:rgba(0,212,170,.2);border:1px solid var(--a2);
+              border-radius:50%;width:22px;height:22px;display:flex;align-items:center;
+              justify-content:center;font-size:.65rem;font-weight:800;flex-shrink:0;">3</span>
+            <span>ChromaDB uses HNSW to find nearest vectors</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:.5rem;">
+            <span style="background:rgba(108,99,255,.2);border:1px solid var(--a1);
+              border-radius:50%;width:22px;height:22px;display:flex;align-items:center;
+              justify-content:center;font-size:.65rem;font-weight:800;flex-shrink:0;">4</span>
+            <span>Returns original text of closest matches</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vector space viz -->
+      <div style="display:flex;align-items:flex-start;gap:1rem;">
+        <div>
+          <div style="font-size:.65rem;color:var(--muted);margin-bottom:.4rem;text-align:center;">
+            Vector Space — query finds the cluster
+          </div>
+          <div class="vspace" id="vspace"></div>
+          <div style="font-size:.62rem;color:var(--muted);margin-top:.3rem;text-align:center;">
+            ⭐ = "DATA SCIENCE" query
+          </div>
+        </div>
+        <div class="card" style="flex:1;">
+          <div class="lbl">Distance = Similarity</div>
+          <div style="font-size:.78rem;margin-top:.5rem;line-height:1.9;">
+            <span style="color:var(--a2);">0.05</span> = Very similar<br>
+            <span style="color:var(--a4);">0.40</span> = Somewhat related<br>
+            <span style="color:var(--a3);">0.90</span> = Unrelated
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 8 — FULL RAG CODE (All 3 Notebooks Together)
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s8">
+  <h2 class="t">Full RAG Pipeline — All Steps Together</h2>
+  <p class="sub">Notebooks 10 + 11 + 12 combined — complete working code</p>
+
+  <div class="g g2" style="max-width:1060px;align-items:start;">
+    <pre><code><span class="kw">from</span> dotenv <span class="kw">import</span> load_dotenv
+<span class="kw">from</span> langchain_community.document_loaders <span class="kw">import</span> PyPDFLoader
+<span class="kw">from</span> langchain_text_splitters <span class="kw">import</span> RecursiveCharacterTextSplitter
+<span class="kw">from</span> langchain_openai <span class="kw">import</span> OpenAIEmbeddings
+<span class="kw">from</span> langchain_chroma  <span class="kw">import</span> Chroma
+
+load_dotenv()
+
+<span class="cm"># STEP 1 — Load document (Notebook 10)</span>
+loader = <span class="fn">PyPDFLoader</span>(<span class="st">"medical_report.pdf"</span>)
+docs   = loader.<span class="fn">load</span>()
+
+<span class="cm"># STEP 2 — Split into chunks (Notebook 11)</span>
+splitter = <span class="fn">RecursiveCharacterTextSplitter</span>(
+    chunk_size=<span class="nu">500</span>, chunk_overlap=<span class="nu">100</span>
+)
+chunks = splitter.<span class="fn">split_documents</span>(docs)
+
+<span class="cm"># STEP 3+4 — Embed + Store in ChromaDB (Notebook 12)</span>
+embeddings   = <span class="fn">OpenAIEmbeddings</span>(model=<span class="st">"text-embedding-3-small"</span>)
+vector_store = Chroma.<span class="fn">from_documents</span>(
+    documents         = chunks,
+    embedding         = embeddings,
+    persist_directory = <span class="st">"./vector_db"</span>
+)
+
+<span class="cm"># STEP 5 — Search (Notebook 12)</span>
+results = vector_store.<span class="fn">similarity_search</span>(
+    query = <span class="st">"What are the symptoms?"</span>,
+    k     = <span class="nu">3</span>
+)
+<span class="kw">for</span> doc <span class="kw">in</span> results:
+    <span class="fn">print</span>(doc.page_content)</code></pre>
+
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+      <!-- Step badge flow -->
+      <div class="card" style="border-color:var(--a4);">
+        <div class="lbl">Each line maps to a notebook</div>
+        <div style="display:flex;flex-direction:column;gap:.45rem;margin-top:.6rem;font-size:.79rem;">
+          <div style="display:flex;align-items:center;gap:.7rem;">
+            <span class="tag-pill pill-b" style="min-width:72px;text-align:center;">NB 10</span>
+            <span>PyPDFLoader / TextLoader / CSVLoader / WebLoader</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:.7rem;">
+            <span class="tag-pill pill-y" style="min-width:72px;text-align:center;">NB 11</span>
+            <span>RecursiveCharacterTextSplitter</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:.7rem;">
+            <span class="tag-pill pill-g" style="min-width:72px;text-align:center;">NB 12</span>
+            <span>OpenAIEmbeddings + Chroma.from_documents</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:.7rem;">
+            <span class="tag-pill pill-g" style="min-width:72px;text-align:center;">NB 12</span>
+            <span>similarity_search — query time</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="border-color:var(--a1);">
+        <div class="lbl">from_texts vs from_documents</div>
+        <div style="font-size:.8rem;margin-top:.5rem;line-height:1.9;">
+          <code style="color:var(--a2);">Chroma.from_texts(texts=[...])</code><br>
+          <span style="color:var(--muted);">pass raw strings → simpler</span><br><br>
+          <code style="color:var(--a2);">Chroma.from_documents(documents=[...])</code><br>
+          <span style="color:var(--muted);">pass Document objects → keeps metadata (source, page)</span>
+        </div>
+      </div>
+
+      <div class="hi">
+        Run once → ChromaDB persists to disk.<br>
+        Next time: <code>Chroma(persist_directory="./vector_db", embedding_function=embeddings)</code><br>
+        to load existing DB — no need to re-embed!
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 9 — HNSW — HOW FAST SEARCH WORKS
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s9">
+  <h2 class="t">How ChromaDB Searches So Fast</h2>
+  <p class="sub">HNSW — Hierarchical Navigable Small World graph</p>
+
+  <div style="display:flex;gap:2rem;align-items:flex-start;flex-wrap:wrap;
+    justify-content:center;max-width:1040px;width:100%;">
+    <div>
+      <div class="hnsw" id="hnsw"></div>
+      <div style="display:flex;gap:1rem;justify-content:center;margin-top:.4rem;font-size:.68rem;color:var(--muted);">
+        <span>🔴 Layer 2 (sparse)</span><span>🟡 Layer 1</span><span>🟢 Layer 0 (all)</span>
+      </div>
+    </div>
+    <div style="flex:1;min-width:270px;display:flex;flex-direction:column;gap:.85rem;">
+      <div class="card">
+        <div class="lbl">Search Steps</div>
+        <ol style="font-size:.8rem;padding-left:1.1rem;margin-top:.5rem;line-height:2;">
+          <li>Start at top layer — few nodes, fast scan</li>
+          <li>Find closest node in this layer</li>
+          <li>Drop to next layer, zoom in</li>
+          <li>Repeat until bottom layer</li>
+          <li>Return top-K nearest neighbors</li>
+        </ol>
+      </div>
+      <div class="g" style="grid-template-columns:1fr 1fr;gap:.7rem;">
+        <div class="card" style="text-align:center;">
+          <div class="big" style="font-size:1.5rem;">O(log n)</div>
+          <div style="font-size:.7rem;color:var(--muted);margin-top:.2rem;">Search complexity</div>
+        </div>
+        <div class="card" style="text-align:center;">
+          <div class="big" style="font-size:1.5rem;">~1ms</div>
+          <div style="font-size:.7rem;color:var(--muted);margin-top:.2rem;">1M documents</div>
+        </div>
+      </div>
+      <div class="hi">
+        Without HNSW: compare ALL 1M vectors = 1.5 billion ops 😱<br>
+        With HNSW: only ~300 comparisons = 1ms 🚀
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 10 — RAW CHROMADB CRUD
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s10">
+  <h2 class="t">ChromaDB Direct API — CRUD</h2>
+  <p class="sub">Without LangChain — using ChromaDB's own Python client</p>
+
+  <div class="g g3" style="max-width:1100px;font-size:.78rem;">
+    <div class="card">
+      <div class="lbl">Setup</div>
+      <pre style="padding:.75rem;font-size:.71rem;margin-top:.4rem;"><code><span class="kw">import</span> chromadb
+
+<span class="cm"># Persistent (saves to disk)</span>
+c = chromadb.<span class="fn">PersistentClient</span>(<span class="st">"./db"</span>)
+
+<span class="cm"># Or in-memory</span>
+c = chromadb.<span class="fn">Client</span>()
+
+col = c.<span class="fn">get_or_create_collection</span>(
+  name=<span class="st">"my_col"</span>,
+  metadata={<span class="st">"hnsw:space"</span>:<span class="st">"cosine"</span>}
+)</code></pre>
+    </div>
+    <div class="card">
+      <div class="lbl">Add + Query</div>
+      <pre style="padding:.75rem;font-size:.71rem;margin-top:.4rem;"><code><span class="cm"># Add docs</span>
+col.<span class="fn">add</span>(
+  ids=[<span class="st">"id1"</span>,<span class="st">"id2"</span>],
+  documents=[<span class="st">"text1"</span>,<span class="st">"text2"</span>],
+  metadatas=[{<span class="st">"src"</span>:<span class="st">"a"</span>},
+             {<span class="st">"src"</span>:<span class="st">"b"</span>}]
+)
+
+<span class="cm"># Semantic query</span>
+res = col.<span class="fn">query</span>(
+  query_texts=[<span class="st">"search"</span>],
+  n_results=<span class="nu">3</span>,
+  include=[<span class="st">"documents"</span>,
+           <span class="st">"distances"</span>]
+)</code></pre>
+    </div>
+    <div class="card">
+      <div class="lbl">Update + Delete</div>
+      <pre style="padding:.75rem;font-size:.71rem;margin-top:.4rem;"><code><span class="cm"># Update</span>
+col.<span class="fn">update</span>(
+  ids=[<span class="st">"id1"</span>],
+  documents=[<span class="st">"new text"</span>]
+)
+
+<span class="cm"># Upsert (update or insert)</span>
+col.<span class="fn">upsert</span>(
+  ids=[<span class="st">"id1"</span>],
+  documents=[<span class="st">"text"</span>]
+)
+
+<span class="cm"># Delete by ID</span>
+col.<span class="fn">delete</span>(ids=[<span class="st">"id1"</span>])
+
+<span class="cm"># Delete by filter</span>
+col.<span class="fn">delete</span>(
+  where={<span class="st">"src"</span>:<span class="st">"a"</span>}
+)</code></pre>
+    </div>
+    <div class="card">
+      <div class="lbl">Metadata Filters</div>
+      <pre style="padding:.75rem;font-size:.71rem;margin-top:.4rem;"><code><span class="cm"># Equals</span>
+where={<span class="st">"topic"</span>:<span class="st">"AI"</span>}
+
+<span class="cm"># Operators</span>
+where={<span class="st">"yr"</span>:{<span class="st">"$gt"</span>:<span class="nu">2022</span>}}
+where={<span class="st">"n"</span>:{<span class="st">"$in"</span>:[<span class="st">"a"</span>,<span class="st">"b"</span>]}}
+
+<span class="cm"># AND / OR</span>
+where={<span class="st">"$and"</span>:[
+  {<span class="st">"topic"</span>:<span class="st">"AI"</span>},
+  {<span class="st">"lvl"</span>:<span class="st">"beg"</span>}
+]}</code></pre>
+    </div>
+    <div class="card">
+      <div class="lbl">Utility</div>
+      <pre style="padding:.75rem;font-size:.71rem;margin-top:.4rem;"><code><span class="cm"># Count docs</span>
+col.<span class="fn">count</span>()
+
+<span class="cm"># Peek first 10</span>
+col.<span class="fn">peek</span>()
+
+<span class="cm"># Get by ID</span>
+col.<span class="fn">get</span>(ids=[<span class="st">"id1"</span>])
+
+<span class="cm"># List collections</span>
+c.<span class="fn">list_collections</span>()
+
+<span class="cm"># Delete collection</span>
+c.<span class="fn">delete_collection</span>(
+  <span class="st">"my_col"</span>
+)</code></pre>
+    </div>
+    <div class="card">
+      <div class="lbl">LangChain vs Raw ChromaDB</div>
+      <table style="width:100%;font-size:.75rem;border-collapse:collapse;margin-top:.5rem;">
+        <tr>
+          <td style="padding:.3rem;color:var(--muted);">LangChain Chroma</td>
+          <td style="padding:.3rem;"><span class="tag-pill pill-g">simpler</span></td>
+        </tr>
+        <tr>
+          <td style="padding:.3rem;color:var(--muted);">from_texts/from_documents</td>
+          <td style="padding:.3rem;">high-level</td>
+        </tr>
+        <tr>
+          <td style="padding:.3rem;color:var(--muted);">Raw chromadb</td>
+          <td style="padding:.3rem;"><span class="tag-pill pill-b">more control</span></td>
+        </tr>
+        <tr>
+          <td style="padding:.3rem;color:var(--muted);">col.add/query</td>
+          <td style="padding:.3rem;">low-level</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 11 — CHROMA vs OTHERS
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s11">
+  <h2 class="t">ChromaDB vs Other Vector DBs</h2>
+  <p class="sub">When to use what</p>
+
+  <table style="width:100%;max-width:900px;border-collapse:collapse;">
+    <thead>
+      <tr>
+        <th style="background:var(--card);padding:.75rem 1rem;font-size:.78rem;
+          font-weight:700;color:var(--a2);border-bottom:2px solid var(--border);text-align:left;">Feature</th>
+        <th style="background:var(--card);padding:.75rem 1rem;font-size:.78rem;
+          font-weight:700;color:var(--a2);border-bottom:2px solid var(--border);">ChromaDB</th>
+        <th style="background:var(--card);padding:.75rem 1rem;font-size:.78rem;
+          font-weight:700;color:var(--a2);border-bottom:2px solid var(--border);">Pinecone</th>
+        <th style="background:var(--card);padding:.75rem 1rem;font-size:.78rem;
+          font-weight:700;color:var(--a2);border-bottom:2px solid var(--border);">Weaviate</th>
+        <th style="background:var(--card);padding:.75rem 1rem;font-size:.78rem;
+          font-weight:700;color:var(--a2);border-bottom:2px solid var(--border);">pgvector</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);color:var(--muted);">Setup</td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-g">pip install</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-r">Cloud signup</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-r">Docker</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-b">Postgres ext</span></td>
+      </tr>
+      <tr>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);color:var(--muted);">Cost</td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-g">Free</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-r">Paid</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-g">Free (self-host)</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-g">Free</span></td>
+      </tr>
+      <tr>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);color:var(--muted);">Best for</td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;font-size:.8rem;">Learning + prototyping</td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;font-size:.8rem;">Production at scale</td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;font-size:.8rem;">Complex schemas</td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;font-size:.8rem;">Already use Postgres</td>
+      </tr>
+      <tr>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);color:var(--muted);">LangChain support</td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-g">Yes</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-g">Yes</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-g">Yes</span></td>
+        <td style="padding:.65rem 1rem;border-bottom:1px solid var(--border);text-align:center;"><span class="tag-pill pill-b">Yes</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="hi" style="max-width:760px;margin-top:1.5rem;">
+    For this class: ChromaDB is <strong>perfect</strong> — zero setup, runs entirely on your laptop,
+    no accounts, free forever. Switch to Pinecone when you go to production.
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 12 — NOTEBOOK QUICK REFERENCE
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s12">
+  <h2 class="t">Quick Reference — 3 Notebooks</h2>
+  <p class="sub">One slide with everything from the course notebooks</p>
+
+  <div class="g g3" style="max-width:1100px;">
+    <div class="card" style="border-color:var(--a1);">
+      <div class="lbl" style="color:var(--a1);">NB 10 — Load Document</div>
+      <pre style="padding:.7rem;font-size:.71rem;margin-top:.5rem;"><code><span class="kw">from</span> langchain_community\
+  .document_loaders <span class="kw">import</span> (
+    TextLoader,
+    PyPDFLoader,
+    CSVLoader,
+    WebBaseLoader,
+    WikipediaLoader
+)
+loader = <span class="fn">TextLoader</span>(<span class="st">"file.txt"</span>)
+docs   = loader.<span class="fn">load</span>()
+<span class="cm"># → List[Document]</span>
+<span class="cm"># doc.page_content</span>
+<span class="cm"># doc.metadata</span></code></pre>
+    </div>
+
+    <div class="card" style="border-color:var(--a4);">
+      <div class="lbl" style="color:var(--a4);">NB 11 — Text Splitter</div>
+      <pre style="padding:.7rem;font-size:.71rem;margin-top:.5rem;"><code><span class="kw">from</span> langchain_text_splitters <span class="kw">import</span>\
+    RecursiveCharacterTextSplitter
+
+sp = <span class="fn">RecursiveCharacterTextSplitter</span>(
+  chunk_size    = <span class="nu">500</span>,
+  chunk_overlap = <span class="nu">100</span>
+)
+
+<span class="cm"># Raw text</span>
+sp.<span class="fn">split_text</span>(text)
+
+<span class="cm"># Document objects</span>
+sp.<span class="fn">split_documents</span>(docs)</code></pre>
+    </div>
+
+    <div class="card" style="border-color:var(--a2);">
+      <div class="lbl" style="color:var(--a2);">NB 12 — Embeddings + Store</div>
+      <pre style="padding:.7rem;font-size:.71rem;margin-top:.5rem;"><code><span class="kw">from</span> langchain_openai <span class="kw">import</span> OpenAIEmbeddings
+<span class="kw">from</span> langchain_chroma  <span class="kw">import</span> Chroma
+
+ef = <span class="fn">OpenAIEmbeddings</span>(
+  model=<span class="st">"text-embedding-3-small"</span>
+)
+vs = Chroma.<span class="fn">from_texts</span>(
+  texts     = docs,
+  embedding = ef,
+  persist_directory=<span class="st">"./db"</span>
+)
+vs.<span class="fn">similarity_search</span>(<span class="st">"query"</span>)</code></pre>
+    </div>
+  </div>
+
+  <!-- Pipeline in one line -->
+  <div style="display:flex;align-items:center;gap:.5rem;margin-top:1.2rem;
+    flex-wrap:wrap;justify-content:center;">
+    <div class="card anim anim-d1" style="border-color:var(--a1);padding:.6rem .9rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.3rem;">📄</div>
+      <div style="font-size:.7rem;font-weight:700;color:var(--a1);margin-top:.2rem;">NB10 Load</div>
+    </div>
+    <span style="color:var(--a4);font-size:1.3rem;">→</span>
+    <div class="card anim anim-d2" style="border-color:var(--a4);padding:.6rem .9rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.3rem;">✂️</div>
+      <div style="font-size:.7rem;font-weight:700;color:var(--a4);margin-top:.2rem;">NB11 Split</div>
+    </div>
+    <span style="color:var(--a4);font-size:1.3rem;">→</span>
+    <div class="card anim anim-d3" style="border-color:var(--a2);padding:.6rem .9rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.3rem;">🔢</div>
+      <div style="font-size:.7rem;font-weight:700;color:var(--a2);margin-top:.2rem;">NB12 Embed</div>
+    </div>
+    <span style="color:var(--a4);font-size:1.3rem;">→</span>
+    <div class="card anim anim-d4" style="border-color:var(--a2);padding:.6rem .9rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.3rem;">🗄️</div>
+      <div style="font-size:.7rem;font-weight:700;color:var(--a2);margin-top:.2rem;">NB12 Store</div>
+    </div>
+    <span style="color:var(--a4);font-size:1.3rem;">→</span>
+    <div class="card anim anim-d4" style="border-color:var(--a5);padding:.6rem .9rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.3rem;">🔍</div>
+      <div style="font-size:.7rem;font-weight:700;color:var(--a5);margin-top:.2rem;">NB12 Search</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SLIDE 13 — SUMMARY
+═══════════════════════════════════════════════════════ -->
+<div class="slide" id="s13">
+  <h2 class="t">Session Summary</h2>
+  <p class="sub">What you learned today — 3 notebooks, 1 pipeline</p>
+
+  <div class="g g2" style="max-width:900px;">
+    <div class="card" style="border-color:var(--a2);">
+      <div class="lbl">What You Can Now Do</div>
+      <ul style="font-size:.84rem;padding-left:1.2rem;margin-top:.6rem;line-height:2.1;">
+        <li>Load any file type with LangChain loaders</li>
+        <li>Split documents into searchable chunks</li>
+        <li>Generate OpenAI vector embeddings</li>
+        <li>Store + index in ChromaDB (persists to disk)</li>
+        <li>Run semantic similarity search</li>
+        <li>Filter results by metadata</li>
+        <li>Build a RAG chatbot with these pieces</li>
+      </ul>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+      <div class="card" style="border-color:var(--a1);">
+        <div class="lbl">Notebooks to Study</div>
+        <div style="font-size:.82rem;line-height:2.1;margin-top:.5rem;">
+          <span class="tag-pill pill-b">10</span> <code>10_rag_load_document.ipynb</code><br>
+          <span class="tag-pill pill-y">11</span> <code>11_rag_spliter.ipynb</code><br>
+          <span class="tag-pill pill-g">12</span> <code>12_vector_embeddings.ipynb</code>
+        </div>
+      </div>
+
+      <div class="card" style="border-color:var(--a4);">
+        <div class="lbl">Next in the Course</div>
+        <div style="font-size:.82rem;line-height:2.1;margin-top:.5rem;color:var(--muted);">
+          <code>13_rag_based_pdf_qna_bot.ipynb</code><br>
+          <code>14_rag_ai_agent.ipynb</code><br>
+          <code>17_langgraph_qna_bot.ipynb</code>
+        </div>
+      </div>
+
+      <div class="hi">
+        <strong style="color:var(--a4);">Key Equation:</strong><br>
+        Document Loader + Text Splitter + Embeddings + ChromaDB = RAG System
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /deck -->
+
+<!-- Navigation -->
+<nav class="nav">
+  <button id="bp" onclick="prev()" disabled>Prev</button>
+  <div class="dots" id="dots"></div>
+  <span id="counter">1 / 13</span>
+  <button id="bn" onclick="next()">Next</button>
+</nav>
+
+<script>
+const N = 13;
+let cur = 1;
+
+// Build dots
+const dotsEl = document.getElementById('dots');
+for (let i=1;i<=N;i++){
+  const d = document.createElement('div');
+  d.className='dot'+(i===1?' on':'');
+  d.onclick=()=>go(i);
+  dotsEl.appendChild(d);
+}
+
+function updateNav(){
+  document.getElementById('counter').textContent=`${cur} / ${N}`;
+  document.getElementById('bp').disabled=cur===1;
+  document.getElementById('bn').disabled=cur===N;
+  document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('on',i+1===cur));
+}
+function go(n){
+  const prev=document.getElementById(`s${cur}`);
+  prev.classList.remove('active');prev.classList.add('exit');
+  setTimeout(()=>prev.classList.remove('exit'),420);
+  cur=n;
+  document.getElementById(`s${cur}`).classList.add('active');
+  updateNav();onEnter(cur);
+}
+function next(){if(cur<N)go(cur+1);}
+function prev(){if(cur>1)go(cur-1);}
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowDown')next();
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp')prev();
+});
+
+// ── Chunk viz (Slide 4) ──────────────────────────
+function buildChunkViz(){
+  const c=document.getElementById('chunk-viz');
+  if(!c||c.children.length>0)return;
+  const text="Today, I want to speak from the heart";
+  const sz=13, ov=8;
+  const colors=['rgba(108,99,255,.35)','rgba(0,212,170,.35)','rgba(255,217,61,.35)',
+                 'rgba(255,107,107,.35)','rgba(249,115,22,.35)'];
+  c.innerHTML='';
+
+  const track=document.createElement('div');
+  track.className='chunk-track';
+
+  let start=0,ci=0,chunks=[];
+  while(start<text.length){
+    chunks.push({s:start,e:Math.min(start+sz,text.length),col:colors[ci%colors.length]});
+    start+=sz-ov; ci++;
+    if(start>=text.length)break;
+  }
+
+  let html=text.split('').map((ch,i)=>{
+    let bg='transparent';
+    for(const ch2 of chunks)if(i>=ch2.s&&i<ch2.e){bg=ch2.col;break;}
+    return `<span style="background:${bg};border-radius:2px;">${ch==' '?'&nbsp;':ch}</span>`;
+  }).join('');
+  track.innerHTML=html;
+  c.appendChild(track);
+
+  const legend=document.createElement('div');
+  legend.style.cssText='font-size:.68rem;color:var(--muted);margin-top:.4rem;';
+  legend.innerHTML=chunks.map((ch,i)=>
+    `<span style="background:${ch.col};padding:1px 5px;border-radius:3px;margin-right:.4rem;">
+      Chunk ${i+1}</span>`
+  ).join('');
+  c.appendChild(legend);
+}
+
+// ── Embedding bars (Slide 5) ──────────────────────
+function buildBars(){
+  function make(id,pattern){
+    const el=document.getElementById(id);
+    if(!el||el.children.length>0)return;
+    for(let i=0;i<20;i++){
+      const b=document.createElement('div');b.className='bar';b.style.height='0px';el.appendChild(b);
+    }
+    setTimeout(()=>[...el.children].forEach((b,i)=>{b.style.height=(pattern(i)*75+4)+'px';}),200);
+  }
+  make('b1',i=>{const p=[.8,.3,.9,.2,.7,.4,.85,.1,.6,.35,.75,.5,.9,.2,.65,.45,.8,.3,.55,.7];return p[i]||.4;});
+  make('b2',i=>{const p=[.75,.35,.88,.15,.72,.42,.8,.12,.62,.38,.72,.52,.88,.22,.62,.48,.78,.32,.58,.68];return p[i]||.4;});
+  make('b3',i=>{const p=[.2,.8,.1,.9,.15,.7,.05,.85,.1,.6,.2,.9,.1,.75,.3,.8,.15,.7,.2,.85];return p[i]||.4;});
+}
+
+// ── Vector space (Slide 7) ─────────────────────────
+const VPOINTS=[
+  {l:'Python',   x:72,y:28,c:'#ffd93d',r:13},
+  {l:'DataSci',  x:82,y:35,c:'#ffd93d',r:11},
+  {l:'ML',       x:65,y:22,c:'#ffd93d',r:12},
+  {l:'Deep LR',  x:78,y:18,c:'#ffd93d',r:10},
+  {l:'Cricket',  x:20,y:65,c:'#ff6b6b',r:12},
+  {l:'India',    x:14,y:55,c:'#ff6b6b',r:11},
+  {l:'AI lang',  x:60,y:38,c:'#00d4aa',r:12},
+  {l:'NLP',      x:55,y:28,c:'#00d4aa',r:10},
+];
+function buildVspace(){
+  const c=document.getElementById('vspace');
+  if(!c||c.querySelector('.vdot'))return;
+  VPOINTS.forEach(p=>{
+    const d=document.createElement('div');d.className='vdot';
+    d.style.cssText=`width:${p.r*2}px;height:${p.r*2}px;left:${p.x}%;top:${p.y}%;
+      transform:translate(-50%,-50%);background:${p.c}33;border-color:${p.c};`;
+    d.title=p.l;
+    const lbl=document.createElement('div');lbl.className='vlbl';
+    lbl.textContent=p.l;lbl.style.color=p.c;
+    d.appendChild(lbl);c.appendChild(d);
+  });
+  // query star near the tech cluster
+  const s=document.createElement('div');s.className='qstar';
+  s.style.cssText='left:68%;top:44%;transform:translate(-50%,-50%);';
+  s.textContent='?';c.appendChild(s);
+}
+
+// ── HNSW (Slide 9) ────────────────────────────────
+function buildHNSW(){
+  const c=document.getElementById('hnsw');
+  if(!c||c.children.length>0)return;
+  [{y:'5%',n:3,col:'#ff6b6b',lbl:'Layer 2'},{y:'40%',n:6,col:'#ffd93d',lbl:'Layer 1'},
+   {y:'75%',n:10,col:'#00d4aa',lbl:'Layer 0'}].forEach((layer,li)=>{
+    const lbl=document.createElement('div');
+    lbl.style.cssText=`position:absolute;left:0;top:calc(${layer.y} - 18px);
+      font-size:.6rem;color:${layer.col};opacity:.65;`;lbl.textContent=layer.lbl;c.appendChild(lbl);
+    const row=document.createElement('div');row.className='hl';row.style.top=layer.y;
+    for(let i=0;i<layer.n;i++){
+      const n=document.createElement('div');n.className='hn';
+      n.style.cssText=`color:${layer.col};border-color:${layer.col};background:${layer.col}22;`;
+      n.textContent=`v${i+1}`;row.appendChild(n);
+    }
+    c.appendChild(row);
+  });
+}
+
+// ── Trigger on slide enter ────────────────────────
+function onEnter(n){
+  if(n===4)setTimeout(buildChunkViz,150);
+  if(n===5)setTimeout(buildBars,150);
+  if(n===7)setTimeout(buildVspace,100);
+  if(n===9)setTimeout(buildHNSW,100);
+}
+
+updateNav();
+</script>
+</body>
+</html>
